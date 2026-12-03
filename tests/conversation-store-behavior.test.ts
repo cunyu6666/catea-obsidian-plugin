@@ -69,13 +69,22 @@ test('a missing session index is rebuilt from session files instead of deleting 
       await store.save({ ...session(id, id), updated })
     await writeFile(join(sessions, 'broken.json'), '{')
     await rm(join(sessions, 'index.json'))
+    assert.deepEqual(
+      (await store.list()).map((row) => row.id),
+      ['newer', 'older'],
+    )
     await store.save(session('fresh', 'Fresh'))
     assert.deepEqual(
       (await store.list()).map((row) => row.id),
       ['fresh', 'newer', 'older'],
     )
     assert.equal((await store.load('older'))?.title, 'older')
+    await store.save(session('another', 'Another'))
     assert.equal((await readdir(sessions)).includes('broken.json'), true)
+    await rm(join(sessions, 'index.json'))
+    await store.delete('older')
+    assert.equal(await store.load('older'), null)
+    assert.equal((await store.load('newer'))?.title, 'newer')
   } finally {
     await rm(vault, { recursive: true, force: true })
   }

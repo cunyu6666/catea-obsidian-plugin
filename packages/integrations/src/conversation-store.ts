@@ -50,8 +50,11 @@ export class VaultConversationStore implements ConversationStore {
     rows.sort((a, b) => b.updated - a.updated)
     return rows.map(({ id, title }) => ({ id, title }))
   }
+  private async readIndex(path: string): Promise<SessionSummary[]> {
+    return (await readJson<SessionSummary[] | null>(path, null)) ?? this.rebuildIndex()
+  }
   async list(): Promise<SessionSummary[]> {
-    return readJson(await this.indexPath(), [])
+    return (await this.readIndex(await this.indexPath())).slice(0, 500)
   }
   async load(id: string): Promise<Session | null> {
     return readJson(await this.sessionPath(id), null)
@@ -59,10 +62,9 @@ export class VaultConversationStore implements ConversationStore {
   async save(session: Readonly<Session>): Promise<void> {
     const snapshot = structuredClone(session)
     await this.writes.run(async () => {
-      await writeJson(await this.sessionPath(snapshot.id), snapshot)
       const path = await this.indexPath(),
-        stored = await readJson<SessionSummary[] | null>(path, null),
-        index = stored ?? (await this.rebuildIndex())
+        index = await this.readIndex(path)
+      await writeJson(await this.sessionPath(snapshot.id), snapshot)
       const candidates = [
         { id: snapshot.id, title: snapshot.title },
         ...index.filter((row) => row.id !== snapshot.id),
@@ -70,11 +72,9 @@ export class VaultConversationStore implements ConversationStore {
       const retained = candidates.slice(0, 500)
       await writeJson(path, retained)
       const retainedIds = new Set(retained.map((row) => row.id))
-      // A rebuilt index only evicts rows it could read, so unreadable files survive for manual recovery.
-      const evicted = stored
-        ? (await this.sessionIds()).filter((id) => !retainedIds.has(id))
-        : candidates.slice(500).map((row) => row.id)
-      for (const id of evicted) {
+      // Only remove sessions explicitly evicted by the retention cap.
+      for (const { id } of candidates.slice(500)) {
+        if (retainedIds.has(id) || id === 'index' || !/^[\w-]+$/.test(id)) continue
         try {
           await unlink(await this.sessionPath(id))
         } catch (error: unknown) {
@@ -87,18 +87,15 @@ export class VaultConversationStore implements ConversationStore {
     const safeId = this.id(id)
     await this.writes.run(async () => {
       const path = await this.indexPath(),
-        index = await readJson<SessionSummary[]>(path, [])
+        index = await this.readIndex(path)
       if (!index.some((row) => row.id === safeId)) return
       const file = await this.sessionPath(safeId)
-      await writeJson(
-        path,
-        index.filter((row) => row.id !== safeId),
-      )
+      await writeJson(path, index.filter((row) => row.id !== safeId).slice(0, 500))
       try {
         await unlink(file)
       } catch (error: unknown) {
         if (errnoCode(error) !== 'ENOENT') {
-          await writeJson(path, index)
+          await writeJson(path, index.slice(0, 500))
           throw error
         }
       }
