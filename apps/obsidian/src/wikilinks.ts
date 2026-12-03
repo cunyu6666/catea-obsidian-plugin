@@ -2,46 +2,61 @@
  * [WHO]: Provides remarkWikilinks
  * [FROM]: Depends on (none)
  * [TO]: Consumed by apps/obsidian/src/ChatMarkdown.tsx
- * [HERE]: apps/obsidian/src/wikilinks.ts - remark plugin turning [[path]] and [[path|label]] in Markdown text nodes into links, leaving code and existing links untouched
+ * [HERE]: apps/obsidian/src/wikilinks.ts - rewrite wikilinks outside code and links using the parsed Markdown source ranges
  */
 
-/** The subset of an mdast node this plugin reads and writes. */
 interface MarkdownNode {
   type: string
-  value?: string
-  url?: string
+  position?: { start: { offset?: number }; end: { offset?: number } }
   children?: MarkdownNode[]
 }
 
-const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g
+interface SourceRange {
+  start: number
+  end: number
+}
 
-function splitText(value: string): MarkdownNode[] {
-  const parts: MarkdownNode[] = []
-  let last = 0
-  for (const match of value.matchAll(WIKILINK)) {
-    const [whole, path, label] = match
-    if (match.index > last) parts.push({ type: 'text', value: value.slice(last, match.index) })
-    parts.push({
-      type: 'link',
-      url: encodeURI(path),
-      children: [{ type: 'text', value: label || path }],
-    })
-    last = match.index + whole.length
+const WIKILINK = /\[\[([^\]|\r\n]+)(?:\|([^\]\r\n]+))?\]\]/g
+const protectedTypes = new Set(['code', 'inlineCode', 'link', 'linkReference'])
+
+function protectedRanges(node: MarkdownNode, ranges: SourceRange[]): void {
+  if (protectedTypes.has(node.type)) {
+    const start = node.position?.start.offset
+    const end = node.position?.end.offset
+    if (start !== undefined && end !== undefined) ranges.push({ start, end })
+    return
   }
-  if (last < value.length) parts.push({ type: 'text', value: value.slice(last) })
-  return parts
+  for (const child of node.children ?? []) protectedRanges(child, ranges)
 }
 
-/** Code and inline code carry their text in `value` without text children, so they are never rewritten. */
-function replaceWikilinks(node: MarkdownNode): void {
-  if (!node.children || node.type === 'link' || node.type === 'linkReference') return
-  node.children = node.children.flatMap((child) => {
-    if (child.type === 'text') return splitText(child.value ?? '')
-    replaceWikilinks(child)
-    return [child]
-  })
+function escapedAt(source: string, start: number): boolean {
+  let cursor = start
+  while (source[cursor - 1] === '\\') cursor--
+  return (start - cursor) % 2 === 1
 }
 
-export function remarkWikilinks() {
-  return replaceWikilinks
+export function remarkWikilinks(this: { parse(source: string): MarkdownNode }) {
+  return (tree: MarkdownNode, file: { value: string | Uint8Array }) => {
+    const source = String(file.value)
+    if (!source.includes('[[')) return
+    const ranges: SourceRange[] = []
+    protectedRanges(tree, ranges)
+    ranges.sort((a, b) => a.start - b.start)
+
+    // Rewrite source spans so GFM table pipes and Markdown inside link labels
+    // are interpreted only after the enclosing wikilink is recognized.
+    let rewritten = ''
+    let last = 0
+    let rangeIndex = 0
+    for (const match of source.matchAll(WIKILINK)) {
+      const [whole, path, label] = match
+      const start = match.index
+      const end = start + whole.length
+      while (rangeIndex < ranges.length && ranges[rangeIndex].end <= start) rangeIndex++
+      if (ranges[rangeIndex]?.start < end || escapedAt(source, start)) continue
+      rewritten += source.slice(last, start) + `[${label || path}](<${encodeURI(path)}>)`
+      last = end
+    }
+    if (last > 0) return this.parse(rewritten + source.slice(last))
+  }
 }

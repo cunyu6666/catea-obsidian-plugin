@@ -1724,6 +1724,12 @@ test('Wikilinks become note links outside code and leave code text intact', asyn
   const markdown = [
     'See [[Daily/2026 plan|the plan]] and [[Inbox]].',
     '',
+    'See [[Inbox|**the inbox**]] and \\[[literal]].',
+    '',
+    '| Note | Status |',
+    '| --- | --- |',
+    '| [[Inbox|Inbox note]] | Open |',
+    '',
     'Index `x[[0, 1]]` stays.',
     '',
     '```toml',
@@ -1740,6 +1746,9 @@ test('Wikilinks become note links outside code and leave code text intact', asyn
   )
   assert.match(html, /<a href="Daily\/2026%20plan">the plan<\/a>/)
   assert.match(html, /<a href="Inbox">Inbox<\/a>/)
+  assert.match(html, /<a href="Inbox"><strong>the inbox<\/strong><\/a>/)
+  assert.match(html, /and \[\[literal\]\]/)
+  assert.match(html, /<td><a href="Inbox">Inbox note<\/a><\/td><td>Open<\/td>/)
   assert.match(html, /<code>x\[\[0, 1\]\]<\/code>/)
   assert.deepEqual(
     codeBlocks.map(({ language, code }) => [language, code]),
