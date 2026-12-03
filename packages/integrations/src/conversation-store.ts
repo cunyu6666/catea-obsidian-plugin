@@ -4,7 +4,7 @@
  * [TO]: Consumed by apps/obsidian/src/composition.ts
  * [HERE]: packages/integrations/src/conversation-store.ts - vault-backed session persistence with serialized writes, bounded retention, missing-index rebuild and index rollback
  */
-import { readdir, unlink } from 'node:fs/promises'
+import { readFile, readdir, unlink } from 'node:fs/promises'
 import type { ConversationStore, Session, SessionSummary } from '../../agent-core/src/contracts'
 import { dataPath } from './data-dir'
 import { Serial, errnoCode, readJson, writeJson, within } from './storage'
@@ -47,7 +47,11 @@ export class VaultConversationStore implements ConversationStore {
           Array.isArray(stored.messages) &&
           Array.isArray(stored.transcript)
         )
-          rows.push({ id, title: stored.title, updated: Number(stored.updated) || 0 })
+          rows.push({
+            id,
+            title: stored.title,
+            updated: Number.isFinite(stored.updated) ? stored.updated : 0,
+          })
       } catch {
         continue
       }
@@ -55,11 +59,26 @@ export class VaultConversationStore implements ConversationStore {
     rows.sort((a, b) => b.updated - a.updated)
     return rows.map(({ id, title }) => ({ id, title }))
   }
-  private async readIndex(path: string): Promise<SessionSummary[]> {
-    return (await readJson<SessionSummary[] | null>(path, null)) ?? this.rebuildIndex()
+  private async readIndex(path: string): Promise<SessionSummary[] | null> {
+    try {
+      const rows: unknown = JSON.parse(await readFile(path, 'utf8'))
+      if (
+        Array.isArray(rows) &&
+        rows.every(
+          (row: SessionSummary | null) =>
+            typeof row?.id === 'string' && typeof row.title === 'string',
+        )
+      )
+        return rows
+      return null
+    } catch (error: unknown) {
+      if (error instanceof SyntaxError || errnoCode(error) === 'ENOENT') return null
+      throw error
+    }
   }
   async list(): Promise<SessionSummary[]> {
-    return (await this.readIndex(await this.indexPath())).slice(0, 500)
+    const index = await this.readIndex(await this.indexPath())
+    return (index ?? (await this.rebuildIndex())).slice(0, 500)
   }
   async load(id: string): Promise<Session | null> {
     return readJson(await this.sessionPath(id), null)
@@ -68,7 +87,7 @@ export class VaultConversationStore implements ConversationStore {
     const snapshot = structuredClone(session)
     await this.writes.run(async () => {
       const path = await this.indexPath(),
-        index = await this.readIndex(path)
+        index = (await this.readIndex(path)) ?? (await this.rebuildIndex())
       await writeJson(await this.sessionPath(snapshot.id), snapshot)
       const candidates = [
         { id: snapshot.id, title: snapshot.title },
@@ -93,14 +112,19 @@ export class VaultConversationStore implements ConversationStore {
     await this.writes.run(async () => {
       const path = await this.indexPath(),
         index = await this.readIndex(path)
-      if (!index.some((row) => row.id === safeId)) return
+      if (!(index ?? (await this.rebuildIndex())).some((row) => row.id === safeId)) return
       const file = await this.sessionPath(safeId)
-      await writeJson(path, index.filter((row) => row.id !== safeId).slice(0, 500))
+      // Without a usable index, leave the remaining files discoverable until the next save.
+      if (index)
+        await writeJson(
+          path,
+          index.filter((row) => row.id !== safeId),
+        )
       try {
         await unlink(file)
       } catch (error: unknown) {
         if (errnoCode(error) !== 'ENOENT') {
-          await writeJson(path, index.slice(0, 500))
+          if (index) await writeJson(path, index)
           throw error
         }
       }

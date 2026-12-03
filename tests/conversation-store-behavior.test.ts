@@ -90,6 +90,40 @@ test('a missing session index is rebuilt from session files instead of deleting 
     await store.delete('older')
     assert.equal(await store.load('older'), null)
     assert.equal((await store.load('newer'))?.title, 'newer')
+    await writeFile(join(sessions, 'index.json'), '{')
+    await store.save(session('after-corruption', 'After corruption'))
+    const recovered = (await store.list()).map((row) => row.id)
+    assert.equal(recovered[0], 'after-corruption')
+    assert.deepEqual(recovered.slice(1).sort(), ['another', 'fresh', 'newer'])
+  } finally {
+    await rm(vault, { recursive: true, force: true })
+  }
+})
+
+test('deleting while the index is missing keeps other files available for later retention', async () => {
+  const vault = await mkdtemp(join(tmpdir(), 'catea-retention-recovery-'))
+  try {
+    const { VaultConversationStore } = await storeClass()
+    const store = new VaultConversationStore(vault)
+    const directory = join(vault, '.catea', 'sessions')
+    await mkdir(directory, { recursive: true })
+    await Promise.all(
+      Array.from({ length: 502 }, (_, updated) => {
+        const id = `session-${updated}`
+        return writeFile(
+          join(directory, `${id}.json`),
+          JSON.stringify({ ...session(id, id), updated }),
+        )
+      }),
+    )
+    await store.delete('session-501')
+    assert.equal(await store.load('session-501'), null)
+    assert.equal((await readdir(directory)).length, 501)
+    await store.save(session('new', 'New'))
+    assert.equal((await store.list()).length, 500)
+    assert.equal(await store.load('session-0'), null)
+    assert.equal(await store.load('session-1'), null)
+    assert.equal((await readdir(directory)).length, 501)
   } finally {
     await rm(vault, { recursive: true, force: true })
   }
