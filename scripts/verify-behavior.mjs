@@ -1740,6 +1740,82 @@ test('User quotes and skill tags survive send, queued steering, persistence and 
   )
 })
 
+test('Wikilinks become note links outside code and leave code text intact', async () => {
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { default: React } = await import('react')
+  const codeBlocks = []
+  const { ChatMarkdown } = await load(
+    'apps/obsidian/src/ChatMarkdown.tsx',
+    {
+      react: 'module.exports = testReact',
+      'catea-components':
+        'export function CodeBlock(props) { codeBlocks.push(props); return null }',
+      './MermaidDiagram': 'export const MermaidDiagram = () => null',
+    },
+    { testReact: React, codeBlocks },
+  )
+  const markdown = [
+    'See [[Daily/2026 plan|the plan]] and [[Inbox]].',
+    '',
+    'See [[Inbox|**the inbox**]] and \\[[literal]].',
+    '',
+    'After `[[` see [[Following]].',
+    '',
+    'See [[Inbox|wrapped',
+    'alias]].',
+    '',
+    'See [[Inbox|hard\\',
+    'break]].',
+    '',
+    '[[Inbox|Title across',
+    'two lines]]',
+    '---',
+    '',
+    'See [[Inbox|\\[label\\]]].',
+    '',
+    '## [[Heading|starts here',
+    'ends elsewhere]]',
+    '',
+    '| Note | Status |',
+    '| --- | --- |',
+    '| [[Inbox|Inbox note]] | Open |',
+    '',
+    'Index `x[[0, 1]]` stays.',
+    '',
+    '```toml',
+    '[[bin]]',
+    'name = "catea"',
+    '```',
+    '',
+    '```bash',
+    'if [[ -f "$file" ]]; then echo ok; fi',
+    '```',
+  ].join('\n')
+  const html = renderToStaticMarkup(
+    React.createElement(ChatMarkdown, { content: markdown, language: 'en', onOpenNote() {} }),
+  )
+  assert.match(html, /<a href="Daily\/2026%20plan">the plan<\/a>/)
+  assert.match(html, /<a href="Inbox">Inbox<\/a>/)
+  assert.match(html, /<a href="Inbox"><strong>the inbox<\/strong><\/a>/)
+  assert.match(html, /and \[\[literal\]\]/)
+  assert.match(html, /<code>\[\[<\/code> see <a href="Following">Following<\/a>/)
+  assert.match(html, /<a href="Inbox">wrapped\s+alias<\/a>/)
+  assert.match(html, /<a href="Inbox">hard<br\/>\s*break<\/a>/)
+  assert.match(html, /<h2><a href="Inbox">Title across\s+two lines<\/a><\/h2>/)
+  assert.match(html, /<a href="Inbox">\[label\]<\/a>/)
+  assert.match(html, /<h2>\[\[Heading\|starts here<\/h2>/)
+  assert.match(html, /<p>ends elsewhere\]\]<\/p>/)
+  assert.match(html, /<td><a href="Inbox">Inbox note<\/a><\/td><td>Open<\/td>/)
+  assert.match(html, /<code>x\[\[0, 1\]\]<\/code>/)
+  assert.deepEqual(
+    codeBlocks.map(({ language, code }) => [language, code]),
+    [
+      ['toml', '[[bin]]\nname = "catea"'],
+      ['bash', 'if [[ -f "$file" ]]; then echo ok; fi'],
+    ],
+  )
+})
+
 test('Sent quotes render source, original text and annotations without interpreting HTML', async () => {
   const { renderToStaticMarkup } = await import('react-dom/server')
   const { createElement } = await import('react')
