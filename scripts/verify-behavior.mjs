@@ -1707,6 +1707,49 @@ test('User quotes and skill tags survive send, queued steering, persistence and 
   )
 })
 
+test('Wikilinks become note links outside code and leave code text intact', async () => {
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { default: React } = await import('react')
+  const codeBlocks = []
+  const { ChatMarkdown } = await load(
+    'apps/obsidian/src/ChatMarkdown.tsx',
+    {
+      react: 'module.exports = testReact',
+      'catea-components':
+        'export function CodeBlock(props) { codeBlocks.push(props); return null }',
+      './MermaidDiagram': 'export const MermaidDiagram = () => null',
+    },
+    { testReact: React, codeBlocks },
+  )
+  const markdown = [
+    'See [[Daily/2026 plan|the plan]] and [[Inbox]].',
+    '',
+    'Index `x[[0, 1]]` stays.',
+    '',
+    '```toml',
+    '[[bin]]',
+    'name = "catea"',
+    '```',
+    '',
+    '```bash',
+    'if [[ -f "$file" ]]; then echo ok; fi',
+    '```',
+  ].join('\n')
+  const html = renderToStaticMarkup(
+    React.createElement(ChatMarkdown, { content: markdown, language: 'en', onOpenNote() {} }),
+  )
+  assert.match(html, /<a href="Daily\/2026%20plan">the plan<\/a>/)
+  assert.match(html, /<a href="Inbox">Inbox<\/a>/)
+  assert.match(html, /<code>x\[\[0, 1\]\]<\/code>/)
+  assert.deepEqual(
+    codeBlocks.map(({ language, code }) => [language, code]),
+    [
+      ['toml', '[[bin]]\nname = "catea"'],
+      ['bash', 'if [[ -f "$file" ]]; then echo ok; fi'],
+    ],
+  )
+})
+
 test('Sent quotes render source, original text and annotations without interpreting HTML', async () => {
   const { renderToStaticMarkup } = await import('react-dom/server')
   const { createElement } = await import('react')

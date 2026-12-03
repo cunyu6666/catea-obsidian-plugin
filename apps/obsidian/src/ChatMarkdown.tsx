@@ -1,6 +1,6 @@
 /**
  * [WHO]: Provides ChatMarkdown
- * [FROM]: Depends on react, react-markdown, remark-gfm, catea-components, ./MermaidDiagram, ./locale
+ * [FROM]: Depends on react, react-markdown, remark-gfm, catea-components, ./MermaidDiagram, ./locale, ./wikilinks
  * [TO]: Consumed by apps/obsidian/src/panel.tsx
  * [HERE]: apps/obsidian/src/ChatMarkdown.tsx - renders assistant Markdown and converts [[wikilinks]] into internal-link clicks; code fences delegate to MermaidDiagram
  */
@@ -10,6 +10,7 @@ import remarkGfm from 'remark-gfm'
 import { CodeBlock } from 'catea-components'
 import { MermaidDiagram } from './MermaidDiagram'
 import { contentLabel, type Language } from './locale'
+import { remarkWikilinks } from './wikilinks'
 
 /** ANNO's fenced-code rendering, with Obsidian internal-link navigation. */
 export const ChatMarkdown = memo(function ChatMarkdown({
@@ -75,12 +76,8 @@ export const ChatMarkdown = memo(function ChatMarkdown({
     }
   }, [language, streaming, onOpenNote])
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-      {content.replace(
-        /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,
-        (_match: string, path: string, label: string | undefined) =>
-          `[${label || path}](${encodeURI(path)})`,
-      )}
+    <ReactMarkdown remarkPlugins={[remarkGfm, remarkWikilinks]} components={components}>
+      {content}
     </ReactMarkdown>
   )
 })
