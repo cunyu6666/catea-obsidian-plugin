@@ -1,6 +1,6 @@
 /**
  * [WHO]: Provides Catea, default
- * [FROM]: Depends on ../../../packages/agent-core/src/local-model, ./DiaryPanel, ./diary, ../../../packages/integrations/src/conversation-store, ../../../packages/agent-core/src/model-client, ../../../packages/agent-core/src/byok, ../../../packages/personas/src, ./sidebar-views, ../../../typings/runtime, ./folder-icons, ./remix-skin, ./GitHistoryPanel, ./MemoryPanel, ./global-byok, ./updates, ./theme, ./note-thumbnails, ./note-previews, ./locale, ./selection, ./session-drafts, ./support-prompt, ../../../packages/agent-core/src/types, obsidian, react-dom/client, ./paper.cjs, ../../../packages/agent-core/src, ../../../packages/integrations/src/data-dir, ../../../packages/integrations/src/storage, ../../../packages/integrations/src/skills, ../../../packages/integrations/src/legacy-snapshots, ../../../packages/integrations/src/mcp-presets, ./panel, ./obsidian-tools, ./skills/obsidian.md, catea-components, ./settings, ./composition, node:fs/promises, ./local-model
+ * [FROM]: Depends on ../../../packages/agent-core/src/local-model, ./DiaryPanel, ./diary, ../../../packages/integrations/src/conversation-store, ../../../packages/agent-core/src/model-client, ../../../packages/agent-core/src/byok, ../../../packages/personas/src, ./sidebar-views, ../../../typings/runtime, ./folder-icons, ./remix-skin, ./GitHistoryPanel, ./MemoryPanel, ./global-byok, ./updates, ./theme, ./note-thumbnails, ./note-previews, ./locale, ./selection, ./session-drafts, ./support-prompt, ./ribbon, ../../../packages/agent-core/src/types, obsidian, react-dom/client, ./paper.cjs, ../../../packages/agent-core/src, ../../../packages/integrations/src/data-dir, ../../../packages/integrations/src/storage, ../../../packages/integrations/src/skills, ../../../packages/integrations/src/legacy-snapshots, ../../../packages/integrations/src/mcp-presets, ./panel, ./obsidian-tools, ./skills/obsidian.md, catea-components, ./settings, ./composition, node:fs/promises, ./local-model
  * [TO]: Consumed by apps/obsidian/src/folder-icons.ts, apps/obsidian/src/note-previews.ts, apps/obsidian/src/note-thumbnails.ts,
  *   apps/obsidian/src/obsidian-tools.ts, apps/obsidian/src/panel.tsx,
  *   apps/obsidian/src/selection.ts, apps/obsidian/src/settings.ts, apps/obsidian/src/GitHistoryPanel.tsx
@@ -29,6 +29,7 @@ import { humanizeError, translate } from './locale'
 import { installSelectionAction } from './selection'
 import { SessionDraftStore, type SelectedQuote } from './session-drafts'
 import { supportPromptDue, supportPromptMonth } from './support-prompt'
+import { showDockRibbon } from './ribbon'
 import type {
   AskUserQuestion,
   AskUserQuestionAnswer,
@@ -95,6 +96,7 @@ export default class Catea extends Base {
       supportPromptMonth?: string
       supportPrompt?: boolean
       folderIcons?: Record<string, FolderAppearance>
+      ribbonDefaultsVersion?: number
     } = {
     language: 'zh',
     enabled: true,
@@ -134,6 +136,9 @@ export default class Catea extends Base {
   private themeController = new ThemeController()
   applyTheme() {
     this.themeController.setMode(this.agentSettings.theme)
+  }
+  restoreDockRibbon() {
+    if (!this.settings.hideRibbon) showDockRibbon(this.app.vault)
   }
   drafts = new SessionDraftStore()
   globalByok: GlobalByokStore | null = null
@@ -316,7 +321,6 @@ export default class Catea extends Base {
       // plan explicitly from Settings → Plan, and hosted sends re-check before use.
     }
     await this.addMiniMaxModels()
-    this.installRibbonHover()
     this.installScrollbarVisibility()
     installFolderIcons(this)
     installSelectionAction(this)
@@ -388,7 +392,6 @@ export default class Catea extends Base {
       name: this.t('打开日记'),
       callback: () => void this.openDiary(),
     })
-    this.addRibbonIcon('notebook-pen', this.t('日记'), () => void this.openDiary())
     const diaryTick = () => {
       void this.diary
         .process()
@@ -426,13 +429,6 @@ export default class Catea extends Base {
     })
     this.registerView(VIEW, (leaf) => new AgentView(leaf, this))
     this.addSettingTab(new CateaSettings(this.app, this))
-    const agentRibbon = this.addRibbonIcon(
-      'messages-square',
-      `${this.manifest.name} agent`,
-      () => void this.openAgent(),
-    )
-    agentRibbon.addClass('catea-dock-agent')
-    agentRibbon.dataset.cateaDockIcon = 'gemini'
     this.addCommand({
       id: 'open-agent',
       name: this.t('打开 Agent'),
@@ -456,6 +452,26 @@ export default class Catea extends Base {
           void this.agent.memory.process()
       }, 60000),
     )
+    // Command-palette entries and hotkeys must work even if ribbon setup fails.
+    try {
+      this.addRibbonIcon('notebook-pen', this.t('日记'), () => void this.openDiary())
+      const agentRibbon = this.addRibbonIcon(
+        'messages-square',
+        `${this.manifest.name} agent`,
+        () => void this.openAgent(),
+      )
+      agentRibbon.addClass('catea-dock-agent')
+      agentRibbon.dataset.cateaDockIcon = 'gemini'
+      // Restore the ribbon once so later changes to Obsidian's setting survive.
+      if (!this.agentSettings.ribbonDefaultsVersion) {
+        this.restoreDockRibbon()
+        this.agentSettings.ribbonDefaultsVersion = 1
+        await this.saveAgentSettings()
+      }
+      this.installRibbonHover()
+    } catch (error) {
+      console.warn('[Catea] Could not initialize the navigation ribbon.', error)
+    }
   }
   sync() {
     super.sync?.()

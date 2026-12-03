@@ -770,6 +770,7 @@ export class CateaSettings extends PluginSettingTab {
             t.setValue(p.settings[key]).onChange(async (value) => {
               p.settings[key] = value
               await p.saveData(p.settings)
+              if (key === 'hideRibbon' && !value) p.restoreDockRibbon()
               p.apply()
             }),
           )

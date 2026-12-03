@@ -83,6 +83,39 @@ test('Support prompt is due on first use and at most once per local calendar mon
   assert.equal(supportPromptDue('2026-01', february), true)
 })
 
+test('The Catea dock ribbon is re-shown only when Obsidian explicitly hides it', async () => {
+  const warnings = []
+  const { showDockRibbon } = await load(
+    'apps/obsidian/src/ribbon.ts',
+    {},
+    { console: { warn: (...args) => warnings.push(args) } },
+  )
+  const vault = (showRibbon) => {
+    const config = { showRibbon }
+    return {
+      config,
+      getConfig: (key) => config[key],
+      setConfig: (key, value) => {
+        config[key] = value
+      },
+    }
+  }
+  const hidden = vault(false)
+  showDockRibbon(hidden)
+  assert.equal(hidden.config.showRibbon, true)
+  const legacy = vault(undefined)
+  showDockRibbon(legacy)
+  assert.equal(legacy.config.showRibbon, undefined)
+  assert.doesNotThrow(() => showDockRibbon({}))
+  assert.equal(warnings.length, 0)
+  const incompatible = vault(false)
+  incompatible.setConfig = () => {
+    throw new Error('Unsupported host setting')
+  }
+  assert.doesNotThrow(() => showDockRibbon(incompatible))
+  assert.equal(warnings.length, 1)
+})
+
 test('Conversation titles use a bounded fixed-format model request and reject malformed output', async () => {
   const { generateConversationTitle } = await load('packages/agent-core/src/conversation-title.ts')
   let request
