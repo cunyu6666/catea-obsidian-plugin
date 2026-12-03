@@ -137,6 +137,9 @@ export default class Catea extends Base {
   applyTheme() {
     this.themeController.setMode(this.agentSettings.theme)
   }
+  restoreDockRibbon() {
+    if (!this.settings.hideRibbon) showDockRibbon(this.app.vault)
+  }
   drafts = new SessionDraftStore()
   globalByok: GlobalByokStore | null = null
   private deletedModelIds: string[] = []
@@ -281,7 +284,7 @@ export default class Catea extends Base {
     // and with it the Catea dock. Runs once so a later native "Show ribbon"
     // choice is respected; Catea's own "hide navigation" setting still wins.
     if (!this.agentSettings.ribbonDefaultsVersion) {
-      if (!this.settings.hideRibbon) showDockRibbon(this.app.vault)
+      this.restoreDockRibbon()
       this.agentSettings.ribbonDefaultsVersion = 1
       await this.saveAgentSettings()
     }

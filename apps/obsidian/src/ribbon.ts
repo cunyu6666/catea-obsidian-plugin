@@ -1,7 +1,7 @@
 /**
  * [WHO]: Provides showDockRibbon
  * [FROM]: Depends on (none)
- * [TO]: Consumed by apps/obsidian/src/main.tsx, apps/obsidian/src/settings.ts
+ * [TO]: Consumed by apps/obsidian/src/main.tsx
  * [HERE]: apps/obsidian/src/ribbon.ts - turns Obsidian's own ribbon back on, because the Catea dock lives inside it
  */
 
