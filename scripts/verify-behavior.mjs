@@ -1731,6 +1731,13 @@ test('Wikilinks become note links outside code and leave code text intact', asyn
     'See [[Inbox|wrapped',
     'alias]].',
     '',
+    'See [[Inbox|hard\\',
+    'break]].',
+    '',
+    '[[Inbox|Title across',
+    'two lines]]',
+    '---',
+    '',
     'See [[Inbox|\\[label\\]]].',
     '',
     '## [[Heading|starts here',
@@ -1760,6 +1767,8 @@ test('Wikilinks become note links outside code and leave code text intact', asyn
   assert.match(html, /and \[\[literal\]\]/)
   assert.match(html, /<code>\[\[<\/code> see <a href="Following">Following<\/a>/)
   assert.match(html, /<a href="Inbox">wrapped\s+alias<\/a>/)
+  assert.match(html, /<a href="Inbox">hard<br\/>\s*break<\/a>/)
+  assert.match(html, /<h2><a href="Inbox">Title across\s+two lines<\/a><\/h2>/)
   assert.match(html, /<a href="Inbox">\[label\]<\/a>/)
   assert.match(html, /<h2>\[\[Heading\|starts here<\/h2>/)
   assert.match(html, /<p>ends elsewhere\]\]<\/p>/)
