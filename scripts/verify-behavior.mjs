@@ -984,6 +984,72 @@ async function settingsFixture() {
 function rows(tab) {
   return tab.getSettingDefinitions().flatMap((group) => group.items)
 }
+test('Removing two BYOK models queues both mutations and restores only a failed removal', async () => {
+  const source = await readFile('apps/obsidian/src/main.tsx', 'utf8')
+  const method = source.slice(
+    source.indexOf('  async saveModels('),
+    source.indexOf('  private secretStore('),
+  )
+  const { transform } = await import('esbuild')
+  const { code } = await transform(`({${method}})`, { loader: 'ts' })
+  const { saveModels } = runInNewContext(code)
+  for (const failFirst of [false, true]) {
+    const { tab, plugin, enableModern } = await settingsFixture()
+    enableModern()
+    const firstSave = Promise.withResolvers()
+    const profiles = []
+    plugin.agentSettings.models = ['first', 'second'].map((id) => ({ ...model, id, name: id }))
+    plugin.agentSettings.modelId = 'first'
+    plugin.deletedModelIds = ['existing']
+    plugin.saveModels = saveModels
+    plugin.globalByok = {
+      async save(profile) {
+        profiles.push(structuredClone(profile))
+        if (profiles.length === 1) await firstSave.promise
+      },
+    }
+    const remove = ['first', 'second'].map((id) => {
+      let click
+      rows(tab)
+        .find((row) => row.name === id)
+        .render({
+          addButton(configure) {
+            let label
+            configure({
+              setButtonText(value) {
+                label = value
+                return this
+              },
+              onClick(callback) {
+                if (label === '移除') click = callback
+              },
+            })
+          },
+        })
+      return click
+    })
+    const pending = remove.map((click) => click())
+    await Promise.resolve()
+    assert.equal(profiles.length, 1)
+    assert.deepEqual(
+      profiles[0].models.map((m) => m.id),
+      ['second'],
+    )
+    if (failFirst) firstSave.reject(new Error('Fixture save failed'))
+    else firstSave.resolve()
+    await Promise.all(pending)
+    const remaining = failFirst ? ['first'] : []
+    const deleted = failFirst ? ['existing', 'second'] : ['existing', 'first', 'second']
+    assert.equal(profiles.length, 2)
+    assert.equal(JSON.stringify(profiles[1].deletedIds), JSON.stringify(deleted))
+    assert.deepEqual(
+      profiles[1].models.map((m) => m.id),
+      remaining,
+    )
+    assert.equal(plugin.agentSettings.modelId, remaining[0] ?? '')
+  }
+})
+
 test('Settings definitions expose searchable names and persist toggles', async () => {
   const { tab, plugin, stats } = await settingsFixture()
   const row = rows(tab).find((item) => item.name === '网络搜索与网页读取')
@@ -4252,7 +4318,15 @@ for (const failure of ['partial-write', 'rename', 'compromised', 'expired']) {
         'apps/obsidian/src/global-byok.ts',
         {
           'proper-lockfile': 'export const lock=(...args)=>globalThis.lockFixture(...args)',
-          'node:fs/promises': ['mkdir', 'readFile', 'writeFile', 'rename', 'rm']
+          'node:fs/promises': [
+            'mkdir',
+            'readFile',
+            'writeFile',
+            'rename',
+            'rm',
+            'realpath',
+            'lstat',
+          ]
             .map((name) => `export const ${name}=(...args)=>globalThis.fsFixture.${name}(...args)`)
             .join(';'),
         },

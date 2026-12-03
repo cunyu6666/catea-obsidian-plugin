@@ -1,6 +1,6 @@
 /**
  * [WHO]: Provides ByokProfile, GlobalByokStore, mergeByokProfiles
- * [FROM]: Depends on node:fs/promises, node:path, proper-lockfile, ../../../packages/agent-core/src/types
+ * [FROM]: Depends on node:fs/promises, node:path, proper-lockfile, ../../../packages/agent-core/src/types, ../../../packages/integrations/src/storage.ts
  * [TO]: Consumed by apps/obsidian/src/main.tsx
  * [HERE]: apps/obsidian/src/global-byok.ts - encrypted, machine-local BYOK model storage shared by Obsidian vaults
  */
@@ -8,15 +8,7 @@ import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { lock } from 'proper-lockfile'
 import type { ModelConfig } from '../../../packages/agent-core/src/types'
-
-// Structural narrowing instead of an ErrnoException cast. Kept file-local
-// because this module is imported directly by Node's type-stripping test
-// runtime, where an extensionless cross-package import would not resolve.
-function errnoCode(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null || !('code' in error)) return undefined
-  const code = (error as { code?: unknown }).code
-  return typeof code === 'string' ? code : undefined
-}
+import { errnoCode, Serial } from '../../../packages/integrations/src/storage.ts'
 
 interface Cipher {
   isEncryptionAvailable(): boolean
@@ -55,6 +47,7 @@ export class GlobalByokStore {
   private path: string
   private cipher: Cipher
   private revision: string | null = null
+  private writes = new Serial()
   constructor(path: string, cipher: Cipher) {
     this.path = path
     this.cipher = cipher
@@ -101,8 +94,12 @@ export class GlobalByokStore {
   }
 
   async save(profile: ByokProfile): Promise<void> {
-    const revision = this.revision
     const encrypted = Buffer.from(this.cipher.encryptString(JSON.stringify(profile)))
+    await this.writes.run(() => this.write(encrypted))
+  }
+
+  private async write(encrypted: Buffer): Promise<void> {
+    const revision = this.revision
     await mkdir(dirname(this.path), { recursive: true, mode: 0o700 })
     let compromised = false
     const deadline = Date.now() + 50_000
