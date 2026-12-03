@@ -1,6 +1,6 @@
 /**
  * [WHO]: Provides CateaSettings, syncSavedBillingStatus
- * [FROM]: Depends on obsidian, ./main, ../../../packages/agent-core/src/types, ../../../packages/agent-core/src/byok, ../../../packages/agent-core/src/vendor-presets, ../../../packages/integrations/src/data-dir, ../../../packages/integrations/src/skills, ../../../packages/integrations/src/mcp-presets, ../../../packages/personas/src, ./vendor-icons, ./local-model
+ * [FROM]: Depends on obsidian, ./main, ../../../packages/agent-core/src/types, ../../../packages/agent-core/src/byok, ../../../packages/agent-core/src/vendor-presets, ../../../packages/integrations/src/data-dir, ../../../packages/integrations/src/skills, ../../../packages/integrations/src/mcp-presets, ../../../packages/personas/src, ./vendor-icons, ./local-model, ./ribbon
  * [TO]: Consumed by apps/obsidian/src/main.tsx
  * [HERE]: apps/obsidian/src/settings.ts - plugin settings tab for language, paper toggles, Agent persona and capabilities, subscription status, BYOK models with a vendor-preset grid, one-click MCP presets and MCP servers; ModelModal validates through normalizeModel
  */
@@ -41,6 +41,7 @@ import {
 import { vendorIconDataUrl, vendorIcons, vendorMonogram } from './vendor-icons'
 import { persona, personas } from '../../../packages/personas/src'
 import type { LocalModelState } from './local-model'
+import { showDockRibbon } from './ribbon'
 interface SettingsRow {
   name: string
   desc?: string
@@ -770,6 +771,7 @@ export class CateaSettings extends PluginSettingTab {
             t.setValue(p.settings[key]).onChange(async (value) => {
               p.settings[key] = value
               await p.saveData(p.settings)
+              if (key === 'hideRibbon' && !value) showDockRibbon(p.app.vault)
               p.apply()
             }),
           )

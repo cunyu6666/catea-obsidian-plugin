@@ -1,6 +1,6 @@
 /**
  * [WHO]: Provides Catea, default
- * [FROM]: Depends on ../../../packages/agent-core/src/local-model, ./DiaryPanel, ./diary, ../../../packages/integrations/src/conversation-store, ../../../packages/agent-core/src/model-client, ../../../packages/agent-core/src/byok, ../../../packages/personas/src, ./sidebar-views, ../../../typings/runtime, ./folder-icons, ./remix-skin, ./GitHistoryPanel, ./MemoryPanel, ./global-byok, ./updates, ./theme, ./note-thumbnails, ./note-previews, ./locale, ./selection, ./session-drafts, ./support-prompt, ../../../packages/agent-core/src/types, obsidian, react-dom/client, ./paper.cjs, ../../../packages/agent-core/src, ../../../packages/integrations/src/data-dir, ../../../packages/integrations/src/storage, ../../../packages/integrations/src/skills, ../../../packages/integrations/src/legacy-snapshots, ../../../packages/integrations/src/mcp-presets, ./panel, ./obsidian-tools, ./skills/obsidian.md, catea-components, ./settings, ./composition, node:fs/promises, ./local-model
+ * [FROM]: Depends on ../../../packages/agent-core/src/local-model, ./DiaryPanel, ./diary, ../../../packages/integrations/src/conversation-store, ../../../packages/agent-core/src/model-client, ../../../packages/agent-core/src/byok, ../../../packages/personas/src, ./sidebar-views, ../../../typings/runtime, ./folder-icons, ./remix-skin, ./GitHistoryPanel, ./MemoryPanel, ./global-byok, ./updates, ./theme, ./note-thumbnails, ./note-previews, ./locale, ./selection, ./session-drafts, ./support-prompt, ./ribbon, ../../../packages/agent-core/src/types, obsidian, react-dom/client, ./paper.cjs, ../../../packages/agent-core/src, ../../../packages/integrations/src/data-dir, ../../../packages/integrations/src/storage, ../../../packages/integrations/src/skills, ../../../packages/integrations/src/legacy-snapshots, ../../../packages/integrations/src/mcp-presets, ./panel, ./obsidian-tools, ./skills/obsidian.md, catea-components, ./settings, ./composition, node:fs/promises, ./local-model
  * [TO]: Consumed by apps/obsidian/src/folder-icons.ts, apps/obsidian/src/note-previews.ts, apps/obsidian/src/note-thumbnails.ts,
  *   apps/obsidian/src/obsidian-tools.ts, apps/obsidian/src/panel.tsx,
  *   apps/obsidian/src/selection.ts, apps/obsidian/src/settings.ts, apps/obsidian/src/GitHistoryPanel.tsx
@@ -29,6 +29,7 @@ import { humanizeError, translate } from './locale'
 import { installSelectionAction } from './selection'
 import { SessionDraftStore, type SelectedQuote } from './session-drafts'
 import { supportPromptDue, supportPromptMonth } from './support-prompt'
+import { showDockRibbon } from './ribbon'
 import type {
   AskUserQuestion,
   AskUserQuestionAnswer,
@@ -95,6 +96,7 @@ export default class Catea extends Base {
       supportPromptMonth?: string
       supportPrompt?: boolean
       folderIcons?: Record<string, FolderAppearance>
+      ribbonDefaultsVersion?: number
     } = {
     language: 'zh',
     enabled: true,
@@ -273,6 +275,14 @@ export default class Catea extends Base {
         ...new Set([...this.agentSettings.skills, ...presetSkillIds]),
       ].sort()
       this.agentSettings.presetSkillsVersion = 1
+      await this.saveAgentSettings()
+    }
+    // One-time repair for Obsidian 1.15.1, which hides the ribbon in new vaults
+    // and with it the Catea dock. Runs once so a later native "Show ribbon"
+    // choice is respected; Catea's own "hide navigation" setting still wins.
+    if (!this.agentSettings.ribbonDefaultsVersion) {
+      if (!this.settings.hideRibbon) showDockRibbon(this.app.vault)
+      this.agentSettings.ribbonDefaultsVersion = 1
       await this.saveAgentSettings()
     }
     const secrets = this.secretStore()

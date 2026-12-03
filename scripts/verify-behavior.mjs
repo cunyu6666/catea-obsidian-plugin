@@ -83,6 +83,27 @@ test('Support prompt is due on first use and at most once per local calendar mon
   assert.equal(supportPromptDue('2026-01', february), true)
 })
 
+test('The Catea dock ribbon is re-shown only when Obsidian explicitly hides it', async () => {
+  const { showDockRibbon } = await load('apps/obsidian/src/ribbon.ts')
+  const vault = (showRibbon) => {
+    const config = { showRibbon }
+    return {
+      config,
+      getConfig: (key) => config[key],
+      setConfig: (key, value) => {
+        config[key] = value
+      },
+    }
+  }
+  const hidden = vault(false)
+  showDockRibbon(hidden)
+  assert.equal(hidden.config.showRibbon, true)
+  const legacy = vault(undefined)
+  showDockRibbon(legacy)
+  assert.equal(legacy.config.showRibbon, undefined)
+  assert.doesNotThrow(() => showDockRibbon({}))
+})
+
 test('Conversation titles use a bounded fixed-format model request and reject malformed output', async () => {
   const { generateConversationTitle } = await load('packages/agent-core/src/conversation-title.ts')
   let request
