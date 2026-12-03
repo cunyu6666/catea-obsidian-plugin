@@ -17,17 +17,23 @@ interface SourceRange {
 }
 
 // An opening bracket starts a new match. Aliases can wrap within a paragraph.
-const WIKILINK = /\[\[([^[\]|\r\n]+)(?:\|((?:[^[\]\r\n]|\r?\n(?![ \t]*\r?\n))+))?\]\]/g
+const WIKILINK = /\[\[([^[\]|\r\n]+)(?:\|((?:\\[^\r\n]|[^\\[\]\r\n]|\r?\n)+))?\]\]/g
 const protectedTypes = new Set(['code', 'inlineCode', 'link', 'linkReference'])
 
-function protectedRanges(node: MarkdownNode, ranges: SourceRange[]): void {
-  if (protectedTypes.has(node.type)) {
-    const start = node.position?.start.offset
-    const end = node.position?.end.offset
-    if (start !== undefined && end !== undefined) ranges.push({ start, end })
-    return
+function collectRanges(
+  node: MarkdownNode,
+  protectedRanges: SourceRange[],
+  paragraphs: SourceRange[],
+) {
+  const protect = protectedTypes.has(node.type)
+  const start = node.position?.start.offset
+  const end = node.position?.end.offset
+  if (start !== undefined && end !== undefined) {
+    if (protect) protectedRanges.push({ start, end })
+    if (node.type === 'paragraph') paragraphs.push({ start, end })
   }
-  for (const child of node.children ?? []) protectedRanges(child, ranges)
+  if (!protect)
+    for (const child of node.children ?? []) collectRanges(child, protectedRanges, paragraphs)
 }
 
 function escapedAt(source: string, start: number): boolean {
@@ -41,7 +47,8 @@ export function remarkWikilinks(this: { parse(source: string): MarkdownNode }) {
     const source = String(file.value)
     if (!source.includes('[[')) return
     const ranges: SourceRange[] = []
-    protectedRanges(tree, ranges)
+    const paragraphs: SourceRange[] = []
+    collectRanges(tree, ranges, paragraphs)
     ranges.sort((a, b) => a.start - b.start)
 
     // Rewrite source spans so GFM table pipes and Markdown inside link labels
@@ -49,12 +56,19 @@ export function remarkWikilinks(this: { parse(source: string): MarkdownNode }) {
     let rewritten = ''
     let last = 0
     let rangeIndex = 0
+    let paragraphIndex = 0
     for (const match of source.matchAll(WIKILINK)) {
       const [whole, path, label] = match
       const start = match.index
       const end = start + whole.length
       while (rangeIndex < ranges.length && ranges[rangeIndex].end <= start) rangeIndex++
       if (ranges[rangeIndex]?.start < end || escapedAt(source, start)) continue
+      if (whole.includes('\n')) {
+        while (paragraphIndex < paragraphs.length && paragraphs[paragraphIndex].end <= start)
+          paragraphIndex++
+        const paragraph = paragraphs[paragraphIndex]
+        if (!paragraph || paragraph.start > start || paragraph.end < end) continue
+      }
       rewritten += source.slice(last, start) + `[${label || path}](<${encodeURI(path)}>)`
       last = end
     }
