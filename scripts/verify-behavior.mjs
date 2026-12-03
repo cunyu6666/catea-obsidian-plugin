@@ -1726,6 +1726,11 @@ test('Wikilinks become note links outside code and leave code text intact', asyn
     '',
     'See [[Inbox|**the inbox**]] and \\[[literal]].',
     '',
+    'After `[[` see [[Following]].',
+    '',
+    'See [[Inbox|wrapped',
+    'alias]].',
+    '',
     '| Note | Status |',
     '| --- | --- |',
     '| [[Inbox|Inbox note]] | Open |',
@@ -1748,6 +1753,8 @@ test('Wikilinks become note links outside code and leave code text intact', asyn
   assert.match(html, /<a href="Inbox">Inbox<\/a>/)
   assert.match(html, /<a href="Inbox"><strong>the inbox<\/strong><\/a>/)
   assert.match(html, /and \[\[literal\]\]/)
+  assert.match(html, /<code>\[\[<\/code> see <a href="Following">Following<\/a>/)
+  assert.match(html, /<a href="Inbox">wrapped\s+alias<\/a>/)
   assert.match(html, /<td><a href="Inbox">Inbox note<\/a><\/td><td>Open<\/td>/)
   assert.match(html, /<code>x\[\[0, 1\]\]<\/code>/)
   assert.deepEqual(

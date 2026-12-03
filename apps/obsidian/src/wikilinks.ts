@@ -16,7 +16,8 @@ interface SourceRange {
   end: number
 }
 
-const WIKILINK = /\[\[([^\]|\r\n]+)(?:\|([^\]\r\n]+))?\]\]/g
+// An opening bracket starts a new match. Aliases can wrap within a paragraph.
+const WIKILINK = /\[\[([^[\]|\r\n]+)(?:\|((?:[^[\]\r\n]|\r?\n(?![ \t]*\r?\n))+))?\]\]/g
 const protectedTypes = new Set(['code', 'inlineCode', 'link', 'linkReference'])
 
 function protectedRanges(node: MarkdownNode, ranges: SourceRange[]): void {
