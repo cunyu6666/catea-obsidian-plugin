@@ -2,7 +2,7 @@
  * [WHO]: Provides VaultConversationStore
  * [FROM]: Depends on ../../agent-core/src/contracts, ./data-dir, ./storage, node:fs/promises
  * [TO]: Consumed by apps/obsidian/src/composition.ts
- * [HERE]: packages/integrations/src/conversation-store.ts - vault-backed session persistence with serialized writes, bounded retention and index rollback
+ * [HERE]: packages/integrations/src/conversation-store.ts - vault-backed session persistence with serialized writes, bounded retention, missing-index rebuild and index rollback
  */
 import { readdir, unlink } from 'node:fs/promises'
 import type { ConversationStore, Session, SessionSummary } from '../../agent-core/src/contracts'
@@ -22,6 +22,34 @@ export class VaultConversationStore implements ConversationStore {
   private indexPath() {
     return within(this.vault, dataPath('sessions', 'index.json'))
   }
+  private async sessionIds(): Promise<string[]> {
+    const directory = await within(this.vault, dataPath('sessions'))
+    let names: string[]
+    try {
+      names = await readdir(directory)
+    } catch (error: unknown) {
+      if (errnoCode(error) === 'ENOENT') return []
+      throw error
+    }
+    return names
+      .filter((name) => name !== 'index.json' && /^[\w-]+\.json$/.test(name))
+      .map((name) => name.slice(0, -5))
+  }
+  /** Rebuilds a missing index from the session files, newest first; unreadable files are skipped and left on disk. */
+  private async rebuildIndex(): Promise<SessionSummary[]> {
+    const rows: Array<SessionSummary & { updated: number }> = []
+    for (const id of await this.sessionIds()) {
+      try {
+        const stored = await this.load(id)
+        if (stored?.id === id && typeof stored.title === 'string')
+          rows.push({ id, title: stored.title, updated: Number(stored.updated) || 0 })
+      } catch {
+        continue
+      }
+    }
+    rows.sort((a, b) => b.updated - a.updated)
+    return rows.map(({ id, title }) => ({ id, title }))
+  }
   async list(): Promise<SessionSummary[]> {
     return readJson(await this.indexPath(), [])
   }
@@ -33,18 +61,20 @@ export class VaultConversationStore implements ConversationStore {
     await this.writes.run(async () => {
       await writeJson(await this.sessionPath(snapshot.id), snapshot)
       const path = await this.indexPath(),
-        index = await readJson<SessionSummary[]>(path, [])
-      const retained = [
+        stored = await readJson<SessionSummary[] | null>(path, null),
+        index = stored ?? (await this.rebuildIndex())
+      const candidates = [
         { id: snapshot.id, title: snapshot.title },
         ...index.filter((row) => row.id !== snapshot.id),
-      ].slice(0, 500)
+      ]
+      const retained = candidates.slice(0, 500)
       await writeJson(path, retained)
       const retainedIds = new Set(retained.map((row) => row.id))
-      const directory = await within(this.vault, dataPath('sessions'))
-      for (const name of await readdir(directory)) {
-        if (name === 'index.json' || !/^[\w-]+\.json$/.test(name)) continue
-        const id = name.slice(0, -5)
-        if (retainedIds.has(id)) continue
+      // A rebuilt index only evicts rows it could read, so unreadable files survive for manual recovery.
+      const evicted = stored
+        ? (await this.sessionIds()).filter((id) => !retainedIds.has(id))
+        : candidates.slice(500).map((row) => row.id)
+      for (const id of evicted) {
         try {
           await unlink(await this.sessionPath(id))
         } catch (error: unknown) {

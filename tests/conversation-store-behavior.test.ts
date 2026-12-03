@@ -56,6 +56,31 @@ test('conversation storage owns session files and keeps its index consistent', a
   }
 })
 
+test('a missing session index is rebuilt from session files instead of deleting them', async () => {
+  const vault = await mkdtemp(join(tmpdir(), 'catea-conversation-rebuild-'))
+  try {
+    const { VaultConversationStore } = await storeClass()
+    const store = new VaultConversationStore(vault)
+    const sessions = join(vault, '.catea', 'sessions')
+    for (const [id, updated] of [
+      ['older', 1],
+      ['newer', 2],
+    ] as const)
+      await store.save({ ...session(id, id), updated })
+    await writeFile(join(sessions, 'broken.json'), '{')
+    await rm(join(sessions, 'index.json'))
+    await store.save(session('fresh', 'Fresh'))
+    assert.deepEqual(
+      (await store.list()).map((row) => row.id),
+      ['fresh', 'newer', 'older'],
+    )
+    assert.equal((await store.load('older'))?.title, 'older')
+    assert.equal((await readdir(sessions)).includes('broken.json'), true)
+  } finally {
+    await rm(vault, { recursive: true, force: true })
+  }
+})
+
 test('conversation retention removes session files evicted from the 500-row index', async () => {
   const vault = await mkdtemp(join(tmpdir(), 'catea-conversation-retention-'))
   try {
