@@ -68,6 +68,10 @@ test('a missing session index is rebuilt from session files instead of deleting 
     ] as const)
       await store.save({ ...session(id, id), updated })
     await writeFile(join(sessions, 'broken.json'), '{')
+    await writeFile(
+      join(sessions, 'incomplete.json'),
+      JSON.stringify({ id: 'incomplete', title: 'Incomplete', updated: 3 }),
+    )
     await rm(join(sessions, 'index.json'))
     assert.deepEqual(
       (await store.list()).map((row) => row.id),
@@ -81,6 +85,7 @@ test('a missing session index is rebuilt from session files instead of deleting 
     assert.equal((await store.load('older'))?.title, 'older')
     await store.save(session('another', 'Another'))
     assert.equal((await readdir(sessions)).includes('broken.json'), true)
+    assert.equal((await readdir(sessions)).includes('incomplete.json'), true)
     await rm(join(sessions, 'index.json'))
     await store.delete('older')
     assert.equal(await store.load('older'), null)

@@ -41,7 +41,12 @@ export class VaultConversationStore implements ConversationStore {
     for (const id of await this.sessionIds()) {
       try {
         const stored = await this.load(id)
-        if (stored?.id === id && typeof stored.title === 'string')
+        if (
+          stored?.id === id &&
+          typeof stored.title === 'string' &&
+          Array.isArray(stored.messages) &&
+          Array.isArray(stored.transcript)
+        )
           rows.push({ id, title: stored.title, updated: Number(stored.updated) || 0 })
       } catch {
         continue
