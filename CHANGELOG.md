@@ -3,6 +3,20 @@
 Notable changes per release. The version is the one in `manifest.json`; the GitHub
 release tag is that same number with no `v` prefix.
 
+## 0.3.25
+
+### Fixed
+
+- Restore the Catea ribbon on Obsidian 1.15.1. Open Agent or Diary from the
+  command palette or an assigned hotkey even when the ribbon is hidden.
+- Recover chat history from session files when its index is missing or corrupt.
+- Preserve double brackets in displayed and copied code while keeping note links
+  clickable in chat.
+- Save consecutive BYOK model changes in order and prevent stale writes across
+  Obsidian processes.
+- Enforce protected vault paths after normalization and use validated DNS
+  addresses for public web requests.
+
 ## 0.3.23
 
 ### Added
