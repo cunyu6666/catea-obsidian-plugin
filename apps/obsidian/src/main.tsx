@@ -280,14 +280,6 @@ export default class Catea extends Base {
       this.agentSettings.presetSkillsVersion = 1
       await this.saveAgentSettings()
     }
-    // One-time repair for Obsidian 1.15.1, which hides the ribbon in new vaults
-    // and with it the Catea dock. Runs once so a later native "Show ribbon"
-    // choice is respected; Catea's own "hide navigation" setting still wins.
-    if (!this.agentSettings.ribbonDefaultsVersion) {
-      this.restoreDockRibbon()
-      this.agentSettings.ribbonDefaultsVersion = 1
-      await this.saveAgentSettings()
-    }
     const secrets = this.secretStore()
     if (this.agentSettings.imageGeneration)
       this.agentSettings.imageGeneration.apiKey =
@@ -329,7 +321,6 @@ export default class Catea extends Base {
       // plan explicitly from Settings → Plan, and hosted sends re-check before use.
     }
     await this.addMiniMaxModels()
-    this.installRibbonHover()
     this.installScrollbarVisibility()
     installFolderIcons(this)
     installSelectionAction(this)
@@ -401,7 +392,6 @@ export default class Catea extends Base {
       name: this.t('打开日记'),
       callback: () => void this.openDiary(),
     })
-    this.addRibbonIcon('notebook-pen', this.t('日记'), () => void this.openDiary())
     const diaryTick = () => {
       void this.diary
         .process()
@@ -439,13 +429,6 @@ export default class Catea extends Base {
     })
     this.registerView(VIEW, (leaf) => new AgentView(leaf, this))
     this.addSettingTab(new CateaSettings(this.app, this))
-    const agentRibbon = this.addRibbonIcon(
-      'messages-square',
-      `${this.manifest.name} agent`,
-      () => void this.openAgent(),
-    )
-    agentRibbon.addClass('catea-dock-agent')
-    agentRibbon.dataset.cateaDockIcon = 'gemini'
     this.addCommand({
       id: 'open-agent',
       name: this.t('打开 Agent'),
@@ -469,6 +452,26 @@ export default class Catea extends Base {
           void this.agent.memory.process()
       }, 60000),
     )
+    // Command-palette entries and hotkeys must work even if ribbon setup fails.
+    try {
+      this.addRibbonIcon('notebook-pen', this.t('日记'), () => void this.openDiary())
+      const agentRibbon = this.addRibbonIcon(
+        'messages-square',
+        `${this.manifest.name} agent`,
+        () => void this.openAgent(),
+      )
+      agentRibbon.addClass('catea-dock-agent')
+      agentRibbon.dataset.cateaDockIcon = 'gemini'
+      // Restore the ribbon once so later changes to Obsidian's setting survive.
+      if (!this.agentSettings.ribbonDefaultsVersion) {
+        this.restoreDockRibbon()
+        this.agentSettings.ribbonDefaultsVersion = 1
+        await this.saveAgentSettings()
+      }
+      this.installRibbonHover()
+    } catch (error) {
+      console.warn('[Catea] Could not initialize the navigation ribbon.', error)
+    }
   }
   sync() {
     super.sync?.()

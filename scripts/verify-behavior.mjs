@@ -84,7 +84,12 @@ test('Support prompt is due on first use and at most once per local calendar mon
 })
 
 test('The Catea dock ribbon is re-shown only when Obsidian explicitly hides it', async () => {
-  const { showDockRibbon } = await load('apps/obsidian/src/ribbon.ts')
+  const warnings = []
+  const { showDockRibbon } = await load(
+    'apps/obsidian/src/ribbon.ts',
+    {},
+    { console: { warn: (...args) => warnings.push(args) } },
+  )
   const vault = (showRibbon) => {
     const config = { showRibbon }
     return {
@@ -102,6 +107,13 @@ test('The Catea dock ribbon is re-shown only when Obsidian explicitly hides it',
   showDockRibbon(legacy)
   assert.equal(legacy.config.showRibbon, undefined)
   assert.doesNotThrow(() => showDockRibbon({}))
+  assert.equal(warnings.length, 0)
+  const incompatible = vault(false)
+  incompatible.setConfig = () => {
+    throw new Error('Unsupported host setting')
+  }
+  assert.doesNotThrow(() => showDockRibbon(incompatible))
+  assert.equal(warnings.length, 1)
 })
 
 test('Conversation titles use a bounded fixed-format model request and reject malformed output', async () => {

@@ -67,6 +67,8 @@ Catea requires **Obsidian desktop 1.8.0 or newer**. Mobile is not supported.
 4. Open **Catea settings → BYOK models**, add your provider and API key, and select a model in the sidebar.
 5. Open a note and give Catea a task.
 
+Open **Catea: Open Agent** or **Catea: Open diary** from Obsidian's command palette even when the left ribbon is hidden. You can assign either command a keyboard shortcut in **Settings → Hotkeys**.
+
 Try this:
 
 > Read my project notes, identify what is still undecided, and draft a short plan. Ask me about missing information before filling in the gaps.

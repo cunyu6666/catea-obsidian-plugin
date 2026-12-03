@@ -21,6 +21,10 @@ interface VaultConfig {
  */
 export function showDockRibbon(vault: object): void {
   const config: VaultConfig = vault
-  if (typeof config.getConfig !== 'function' || typeof config.setConfig !== 'function') return
-  if (config.getConfig('showRibbon') === false) config.setConfig('showRibbon', true)
+  try {
+    if (typeof config.getConfig !== 'function' || typeof config.setConfig !== 'function') return
+    if (config.getConfig('showRibbon') === false) config.setConfig('showRibbon', true)
+  } catch (error) {
+    console.warn('[Catea] Could not restore the navigation ribbon.', error)
+  }
 }
