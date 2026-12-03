@@ -84,7 +84,7 @@ test('two processes cannot both commit from one revision, even when the first wr
   }
 })
 
-test('same-instance saves capture their original revision and first-create instances conflict', async () => {
+test('same-instance saves commit in order and separate first-create instances conflict', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'catea-byok-instance-'))
   try {
     for (const mode of ['shared', 'separate']) {
@@ -95,9 +95,17 @@ test('same-instance saves capture their original revision and first-create insta
         first.save(profile('first')),
         second.save(profile('second')),
       ])
-      assert.equal(results.filter((value) => value.status === 'fulfilled').length, 1)
-      const loser = results.find((value) => value.status === 'rejected')
-      assert.match(loser.reason.message, /另一知识库/)
+      if (mode === 'shared') {
+        assert.deepEqual(
+          results.map((value) => value.status),
+          ['fulfilled', 'fulfilled'],
+        )
+        assert.deepEqual(await first.load(), profile('second'))
+      } else {
+        assert.equal(results.filter((value) => value.status === 'fulfilled').length, 1)
+        const loser = results.find((value) => value.status === 'rejected')
+        assert.match(loser.reason.message, /另一知识库/)
+      }
       assert.deepEqual(await readdir(join(dir, mode)), ['byok.enc'])
       if (process.platform !== 'win32') {
         assert.equal((await stat(path)).mode & 0o777, 0o600)

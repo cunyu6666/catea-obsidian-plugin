@@ -6,7 +6,7 @@
  *   packages/integrations/src/legacy-snapshots.ts,
  *   packages/integrations/src/index.ts, packages/integrations/src/skills.ts,
  *   packages/integrations/src/tools.ts, packages/integrations/src/web.ts,
- *   packages/memory/src/index.ts
+ *   packages/memory/src/index.ts, apps/obsidian/src/global-byok.ts, apps/obsidian/src/settings.ts
  * [HERE]: packages/integrations/src/storage.ts - vault confinement via within() with realpath checks and explicit symlink rejection, atomic temp+rename JSON writes, and the Serial promise queue
  */
 import { mkdir, readFile, writeFile, rename, realpath, lstat } from 'node:fs/promises'

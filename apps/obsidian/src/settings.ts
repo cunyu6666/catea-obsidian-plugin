@@ -1,6 +1,6 @@
 /**
  * [WHO]: Provides CateaSettings, syncSavedBillingStatus
- * [FROM]: Depends on obsidian, ./main, ../../../packages/agent-core/src/types, ../../../packages/agent-core/src/byok, ../../../packages/agent-core/src/vendor-presets, ../../../packages/integrations/src/data-dir, ../../../packages/integrations/src/skills, ../../../packages/integrations/src/mcp-presets, ../../../packages/personas/src, ./vendor-icons, ./local-model
+ * [FROM]: Depends on obsidian, ./main, ../../../packages/agent-core/src/types, ../../../packages/agent-core/src/byok, ../../../packages/agent-core/src/vendor-presets, ../../../packages/integrations/src/data-dir, ../../../packages/integrations/src/skills, ../../../packages/integrations/src/mcp-presets, ../../../packages/integrations/src/storage, ../../../packages/personas/src, ./vendor-icons, ./local-model
  * [TO]: Consumed by apps/obsidian/src/main.tsx
  * [HERE]: apps/obsidian/src/settings.ts - plugin settings tab for language, paper toggles, Agent persona and capabilities, subscription status, BYOK models with a vendor-preset grid, one-click MCP presets and MCP servers; ModelModal validates through normalizeModel
  */
@@ -32,6 +32,7 @@ import {
 } from '../../../packages/agent-core/src/vendor-presets'
 import { withDataDir } from '../../../packages/integrations/src/data-dir'
 import { describeSkills } from '../../../packages/integrations/src/skills'
+import { Serial } from '../../../packages/integrations/src/storage'
 import {
   createPresetServer,
   injectSecretEnv,
@@ -417,18 +418,27 @@ function renderCurrencyHelp(
   })
 }
 
-async function syncHostedBillingModel(owner: Catea, status?: BillingStatus) {
+const modelUpdates = new WeakMap<Catea, Serial>()
+
+function queueModelUpdate(owner: Catea, update: () => Promise<void>): Promise<void> {
+  let queue = modelUpdates.get(owner)
+  if (!queue) {
+    queue = new Serial()
+    modelUpdates.set(owner, queue)
+  }
+  return queue.run(update)
+}
+
+function syncHostedBillingModel(owner: Catea, status?: BillingStatus) {
+  return queueModelUpdate(owner, () => persistHostedBillingModel(owner, status))
+}
+
+async function persistHostedBillingModel(owner: Catea, status?: BillingStatus) {
   const c = owner.agentSettings,
     license =
       status?.license_key?.trim() || c.models.find((model) => model.id === HOSTED_MODEL_ID)?.apiKey
   if (status?.pro && license) {
-    c.models = c.models.filter(
-      (model) =>
-        model.id === HOSTED_MODEL_ID ||
-        (!BILLING_APIS.some((base) => model.baseUrl.replace(/\/$/, '') === `${base}/hosted/v1`) &&
-          model.model !== 'catea/pro'),
-    )
-    await storeModel(
+    await persistModel(
       owner,
       {
         id: HOSTED_MODEL_ID,
@@ -987,17 +997,23 @@ export class CateaSettings extends PluginSettingTab {
             )
             s.addButton((b) =>
               b.setButtonText(tr('移除')).onClick(async () => {
-                const previous = c.models,
-                  previousId = c.modelId
-                c.models = c.models.filter((m) => m.id !== model.id)
-                c.modelId = selectedModel(c.models, c.modelId)?.id || ''
                 try {
-                  await p.saveModels(model.id)
-                  if (!p.globalByok) p.saveSecret(model.id, '')
+                  await queueModelUpdate(p, async () => {
+                    const previous = c.models,
+                      previousId = c.modelId
+                    c.models = c.models.filter((m) => m.id !== model.id)
+                    c.modelId = selectedModel(c.models, c.modelId)?.id || ''
+                    try {
+                      await p.saveModels(model.id)
+                    } catch (error) {
+                      c.models = previous
+                      c.modelId = previousId
+                      throw error
+                    }
+                    if (!p.globalByok) p.saveSecret(model.id, '')
+                  })
                   this.refresh()
                 } catch (error) {
-                  c.models = previous
-                  c.modelId = previousId
                   new Notice(tr(error instanceof Error ? error.message : '模型移除失败，请重试'))
                 }
               }),
@@ -1559,11 +1575,23 @@ export class CateaSettings extends PluginSettingTab {
   }
 }
 
-async function storeModel(owner: Catea, model: ModelConfig, select: boolean | 'preserve' = false) {
+function storeModel(owner: Catea, model: ModelConfig, select = false) {
+  return queueModelUpdate(owner, () => persistModel(owner, model, select))
+}
+
+async function persistModel(owner: Catea, model: ModelConfig, select: boolean | 'preserve') {
   const c = owner.agentSettings,
     previous = c.models,
     previousId = c.modelId
-  c.models = c.models.filter((m) => m.id !== model.id).concat(model)
+  c.models = c.models
+    .filter(
+      (m) =>
+        m.id !== model.id &&
+        (model.id !== HOSTED_MODEL_ID ||
+          (!BILLING_APIS.some((base) => m.baseUrl.replace(/\/$/, '') === `${base}/hosted/v1`) &&
+            m.model !== 'catea/pro')),
+    )
+    .concat(model)
   if (select !== 'preserve')
     c.modelId = select ? model.id : selectedModel(c.models, c.modelId)?.id || model.id
   try {
