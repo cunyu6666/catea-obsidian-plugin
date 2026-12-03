@@ -8,7 +8,7 @@ package builds on.
 
 ## Member List
 
-conversation-store.ts: Vault-backed conversation persistence with serialized writes, a 500-session index, eviction cleanup and delete rollback.
+conversation-store.ts: Vault-backed conversation persistence with serialized writes, a 500-session index recovered from session files when missing or malformed, eviction cleanup and delete rollback.
 data-dir.ts: Single compile-time root for all vault-local plugin state; `scripts/build.mjs` injects `CATEA_DATA_DIR` so a development bundle reads and writes `.catea-dev` instead of the released plugin's `.catea`, and falls back to `.catea` when unbundled.
 find-skill.md: Preset skill prompt that ships inside the bundle; discovers skills through the skills.sh HTTP search API and gates any third-party text behind user confirmation before `skill_create`.
 image-generation.ts: Configurable OpenAI Images or DashScope generation, bounded responses, key-free image downloads and exclusive vault-local writes under Attachments/Catea.
