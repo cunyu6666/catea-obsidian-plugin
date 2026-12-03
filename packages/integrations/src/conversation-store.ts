@@ -62,15 +62,19 @@ export class VaultConversationStore implements ConversationStore {
   private async readIndex(path: string): Promise<SessionSummary[] | null> {
     try {
       const rows: unknown = JSON.parse(await readFile(path, 'utf8'))
-      if (
-        Array.isArray(rows) &&
-        rows.every(
-          (row: SessionSummary | null) =>
-            typeof row?.id === 'string' && typeof row.title === 'string',
-        )
+      if (!Array.isArray(rows)) return null
+      const entries: unknown[] = rows
+      return entries.every(
+        (row): row is SessionSummary =>
+          typeof row === 'object' &&
+          row !== null &&
+          'id' in row &&
+          typeof row.id === 'string' &&
+          'title' in row &&
+          typeof row.title === 'string',
       )
-        return rows
-      return null
+        ? entries
+        : null
     } catch (error: unknown) {
       if (error instanceof SyntaxError || errnoCode(error) === 'ENOENT') return null
       throw error
